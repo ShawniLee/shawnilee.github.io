@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>止损头寸计算器</title>
+  <style>
+    :root { --gap: 14px; --radius: 16px; }
+    * { box-sizing: border-box; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, PingFang SC, Noto Sans CJK SC, "Microsoft YaHei", sans-serif; margin: 0; background:#0b1020; color:#e8ecf1; }
+    .container { max-width: 880px; margin: 48px auto; padding: 0 16px; }
+    .card { background: linear-gradient(180deg,#121a33,#0f1530 60%); border: 1px solid #1e2a50; border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: 22px; }
+    h1 { margin: 0 0 10px; font-size: 22px; letter-spacing:.5px; }
+    p.sub { margin: 0 0 22px; opacity:.75; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: var(--gap); }
+    @media (min-width: 720px){ .grid { grid-template-columns: 1fr 1fr; } }
+    .field { display: flex; flex-direction: column; gap: 8px; }
+    .label { font-size: 13px; opacity:.9; }
+    .input {
+      background: #0c1226; border:1px solid #22305f; border-radius: 12px; padding: 12px 14px; color:#e8ecf1; outline: none; font-size: 15px; transition: .2s border-color, .2s box-shadow;
+    }
+    .input:focus { border-color:#3f6ef3; box-shadow: 0 0 0 4px rgba(63,110,243,.15); }
+    .row { display:flex; gap: var(--gap); align-items:end; }
+    .row > .field { flex:1; }
+    .btn {
+      appearance:none; border:0; border-radius: 999px; padding: 12px 18px; font-weight:600; cursor:pointer; background:#3f6ef3; color:#fff; box-shadow: 0 8px 18px rgba(63,110,243,.35); transition: .2s transform, .2s filter;
+    }
+    .btn:hover { filter: brightness(1.05); }
+    .btn:active { transform: translateY(1px) scale(.995); }
+    .muted { opacity:.7; font-size: 12px; }
+    .result { margin-top: 18px; display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .stat { background: #0c1226; border: 1px dashed #22305f; border-radius: 12px; padding: 14px; }
+    .stat .k { font-size: 12px; opacity: .7; }
+    .stat .v { margin-top: 6px; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; }
+    .foot { margin-top: 18px; font-size: 12px; opacity:.75; }
+    .sep { height:1px; background: linear-gradient(90deg,transparent,#1e2a50,transparent); margin: 18px 0; }
+    .badge { display:inline-flex; align-items:center; gap:6px; border:1px solid #2b3c72; background:#0c1226; color:#cbd6ff; padding:6px 10px; border-radius:999px; font-size:12px; }
+    .right { text-align:right; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <div>
+          <h1>止损头寸计算器</h1>
+          <p class="sub">输入「止损金额」「止损百分比」「买入价」，自动计算止损点差与可买股数（按手数取整）。</p>
+        </div>
+        <div class="badge" title="假设按 A 股 100 股/手取整，支持自定义">
+          ⚙️ 规则：按手数取整
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label class="label" for="amount">止损金额（元）</label>
+          <input id="amount" class="input" type="number" inputmode="decimal" placeholder="例如：4000" value="4000" min="0" step="0.01" />
+        </div>
+        <div class="field">
+          <label class="label" for="percent">止损百分比（% 或 小数）</label>
+          <input id="percent" class="input" type="number" inputmode="decimal" placeholder="例如：4.8 或 0.048" value="4.8" step="0.0001" />
+          <div class="muted">支持 4.8 或 0.048 两种输入；内部自动识别。</div>
+        </div>
+        <div class="field">
+          <label class="label" for="price">买入价（元）</label>
+          <input id="price" class="input" type="number" inputmode="decimal" placeholder="例如：0.760" value="0.760" min="0" step="0.0001" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label class="label" for="lot">每手股数</label>
+            <input id="lot" class="input" type="number" inputmode="numeric" value="100" min="1" step="1" />
+          </div>
+          <div class="field">
+            <label class="label" for="tick">价格最小变动单位（可选）</label>
+            <input id="tick" class="input" type="number" inputmode="decimal" placeholder="如 A 股 0.01，港股常见 0.001" step="0.0001" />
+          </div>
+        </div>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="row">
+        <button class="btn" id="btn">计算</button>
+        <div class="right" style="flex:1;">
+          <span class="muted">公式：单股风险 = 买入价 × 止损百分比；可买股数 = ⌊(止损金额 ÷ 单股风险) ÷ 每手⌋ × 每手</span>
+        </div>
+      </div>
+
+      <div class="result" id="result" aria-live="polite"></div>
+
+      <div class="foot">
+        说明：若输入为 4.8（%），系统会自动换算为 0.048。若设置了最小价位，将把止损点差按最接近的价位单位四舍五入。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function toNumber(v) { return Number(String(v).replace(/[,\s]/g, '')); }
+
+    function fmt(n, d=4) {
+      if (!isFinite(n)) return '-';
+      return n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+
+    function fmt0(n) {
+      if (!isFinite(n)) return '-';
+      return n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+    }
+
+    function clampPercent(p) {
+      // 兼容 4.8 或 0.048 两种输入。
+      if (p > 1) return p / 100;
+      return p;
+    }
+
+    function roundToTick(x, tick) {
+      if (!tick || tick <= 0) return x;
+      const k = Math.round(x / tick);
+      return k * tick;
+    }
+
+    function calc() {
+      const amount = toNumber(document.getElementById('amount').value);
+      const rawPercent = toNumber(document.getElementById('percent').value);
+      const price = toNumber(document.getElementById('price').value);
+      const lot = Math.max(1, Math.floor(toNumber(document.getElementById('lot').value) || 1));
+      const tick = toNumber(document.getElementById('tick').value);
+
+      if (!(amount > 0) || !(price > 0) || !(rawPercent > 0)) {
+        document.getElementById('result').innerHTML = '<div class="stat" style="grid-column:1/-1"><div class="k">提示</div><div class="v">请填写正数的止损金额、买入价与止损百分比</div></div>';
+        return;
+      }
+
+      const pct = clampPercent(rawPercent);
+      const perShareRisk0 = price * pct; // 单股风险（未按最小价位约束）
+      const perShareRisk = roundToTick(perShareRisk0, tick);
+
+      // 容错：若四舍五入到 0，则回退到未取整值，避免除零。
+      const risk = perShareRisk > 0 ? perShareRisk : perShareRisk0;
+
+      const rawShares = amount / risk;                 // 理论股数
+      const lotShares = Math.floor(rawShares / lot) * lot; // 按手数取整
+
+      const usedRisk = lotShares * risk;               // 实际风险敞口（元）
+      const remainRisk = amount - usedRisk;            // 剩余额度（元）
+      const totalCost = lotShares * price;             // 预计投入（元）
+
+      const result = [
+        { k: '止损点差（元/股）', v: fmt(perShareRisk, 4) },
+        { k: '单股风险（元）', v: fmt(risk, 4) },
+        { k: '理论可买股数（股）', v: fmt0(rawShares) },
+        { k: '按手数取整后（股）', v: fmt0(lotShares) },
+        { k: '预计投入（元）', v: fmt(totalCost, 2) },
+        { k: '实际占用止损金额（元）', v: fmt(usedRisk, 2) },
+        { k: '剩余止损余额（元）', v: fmt(remainRisk, 2) },
+        { k: '使用的止损百分比（小数）', v: fmt(pct, 4) },
+      ];
+
+      document.getElementById('result').innerHTML = result.map(({k,v}) => (
+        `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`
+      )).join('');
+    }
+
+    document.getElementById('btn').addEventListener('click', calc);
+    // 首次载入时计算一次（使用默认示例值）
+    window.addEventListener('DOMContentLoaded', calc);
+  </script>
+</body>
+</html>
