@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>止损头寸计算器</title>
+  <title>止损头寸与盈亏比计算器</title>
   <style>
     :root { --gap: 14px; --radius: 16px; }
     * { box-sizing: border-box; }
@@ -29,6 +29,7 @@
     .btn:active { transform: translateY(1px) scale(.995); }
     .muted { opacity:.7; font-size: 12px; }
     .result { margin-top: 18px; display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    @media (min-width: 960px){ .result { grid-template-columns: repeat(3, minmax(0,1fr)); } }
     .stat { background: #0c1226; border: 1px dashed #22305f; border-radius: 12px; padding: 14px; }
     .stat .k { font-size: 12px; opacity: .7; }
     .stat .v { margin-top: 6px; font-variant-numeric: tabular-nums; font-size: 18px; font-weight: 700; }
@@ -43,8 +44,8 @@
     <div class="card">
       <div class="row" style="align-items:center; justify-content:space-between;">
         <div>
-          <h1>止损头寸计算器</h1>
-          <p class="sub">输入「止损金额」「止损百分比」「买入价」，自动计算止损点差与可买股数（按手数取整）。</p>
+          <h1>止损头寸与盈亏比计算器</h1>
+          <p class="sub">输入「止损金额」「止损百分比」「买入价」「盈亏比」，自动计算止损点差、可买股数、止盈价和止损价。</p>
         </div>
         <div class="badge" title="假设按 A 股 100 股/手取整，支持自定义">
           ⚙️ 规则：按手数取整
@@ -65,6 +66,14 @@
           <label class="label" for="price">买入价（元）</label>
           <input id="price" class="input" type="number" inputmode="decimal" placeholder="例如：0.760" value="0.760" min="0" step="0.0001" />
         </div>
+        <div class="field">
+          <label class="label" for="ratio">盈亏比</label>
+          <select id="ratio" class="input">
+            <option value="1:1">1:1 (盈利1，亏损1)</option>
+            <option value="1:2" selected>1:2 (盈利2，亏损1)</option>
+            <option value="1:3">1:3 (盈利3，亏损1)</option>
+          </select>
+        </div>
         <div class="row">
           <div class="field">
             <label class="label" for="lot">每手股数</label>
@@ -82,14 +91,14 @@
       <div class="row">
         <button class="btn" id="btn">计算</button>
         <div class="right" style="flex:1;">
-          <span class="muted">公式：单股风险 = 买入价 × 止损百分比；可买股数 = ⌊(止损金额 ÷ 单股风险) ÷ 每手⌋ × 每手</span>
+          <span class="muted">公式：单股风险 = 买入价 × 止损百分比；止损价 = 买入价 - 单股风险；止盈价 = 买入价 + 单股风险 × 盈利倍数</span>
         </div>
       </div>
 
       <div class="result" id="result" aria-live="polite"></div>
 
       <div class="foot">
-        说明：若输入为 4.8（%），系统会自动换算为 0.048。若设置了最小价位，将把止损点差按最接近的价位单位四舍五入。
+        说明：若输入为 4.8（%），系统会自动换算为 0.048。若设置了最小价位，将把价格按最接近的价位单位四舍五入。盈亏比1:2表示愿意承受1单位亏损来获取2单位盈利。
       </div>
     </div>
   </div>
@@ -145,6 +154,16 @@
       const remainRisk = amount - usedRisk;            // 剩余额度（元）
       const totalCost = lotShares * price;             // 预计投入（元）
 
+      // 计算盈亏比相关价格
+      const ratioValue = document.getElementById('ratio').value;
+      const [lossRatio, profitRatio] = ratioValue.split(':').map(Number);
+      
+      // 止损价 = 买入价 - 单股风险
+      const stopLossPrice = price - risk;
+      
+      // 止盈价 = 买入价 + (单股风险 × 盈利倍数)
+      const stopProfitPrice = price + (risk * profitRatio / lossRatio);
+      
       const result = [
         { k: '止损点差（元/股）', v: fmt(perShareRisk, 4) },
         { k: '单股风险（元）', v: fmt(risk, 4) },
@@ -154,6 +173,8 @@
         { k: '实际占用止损金额（元）', v: fmt(usedRisk, 2) },
         { k: '剩余止损余额（元）', v: fmt(remainRisk, 2) },
         { k: '使用的止损百分比（小数）', v: fmt(pct, 4) },
+        { k: `止损价（${ratioValue}）`, v: fmt(roundToTick(stopLossPrice, tick), 4) },
+        { k: `止盈价（${ratioValue}）`, v: fmt(roundToTick(stopProfitPrice, tick), 4) },
       ];
 
       document.getElementById('result').innerHTML = result.map(({k,v}) => (
